@@ -1406,7 +1406,7 @@ def extract(
 
 
 def _main(argv: Optional[List[str]] = None) -> int:
-    """CLI entry point: ``python -m untar [--no-data] <archive> <dest>``."""
+    """CLI entry point: ``python -m untar <archive> <dest>``."""
     import argparse
 
     parser = argparse.ArgumentParser(
@@ -1417,16 +1417,10 @@ def _main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "dest", help="the directory to extract into, created if it does not exist"
     )
-    parser.add_argument(
-        "--no-data",
-        action="store_true",
-        help="create every entry, but leave files empty: a test of whether the archive can "
-        "be extracted here",
-    )
     args = parser.parse_args(argv)
     src = sys.stdin.buffer if args.archive == "-" else args.archive
     try:
-        extract(src, args.dest, no_data=args.no_data)
+        extract(src, args.dest)
     except (Error, OSError) as e:
         print(f"untar: {e}", file=sys.stderr)
         return 2

@@ -43,18 +43,6 @@ def test_extracts_like_tar(tmp_path, stdin):
     assert snapshot(dest) == snapshot(tmp_path / "expected")
 
 
-def test_no_data(tmp_path):
-    archive = tmp_path / "a.tar"
-    archive.write_bytes(make_tar([("dir/file", "f", b"data", 0o644)]))
-    result = run(tmp_path, "--no-data", str(archive), "dest")
-    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
-    assert snapshot(tmp_path / "dest") == {
-        "dir": ("d",),
-        "dir/file": ("f", False, b""),
-        "<hardlinks>": [],
-    }
-
-
 def test_errors(tmp_path):
     archive = tmp_path / "a.tar"
     archive.write_bytes(make_tar([("file", "f", b"new", 0o644)]))
