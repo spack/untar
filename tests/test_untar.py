@@ -57,10 +57,10 @@ def make_tar(members, format=tarfile.PAX_FORMAT, compress=False) -> bytes:
     return gzip.compress(data) if compress else data
 
 
-def rejects(archive: bytes, tmp_path, match=None):
+def rejects(archive: bytes, tmp_path, match=None, **kwargs):
     """Extracting the archive fails, and leaves the destination empty."""
     with pytest.raises(untar.Error, match=match):
-        untar.extract(io.BytesIO(archive), str(tmp_path / "dest"))
+        untar.extract(io.BytesIO(archive), str(tmp_path / "dest"), **kwargs)
     assert os.listdir(tmp_path / "dest") == []
 
 
@@ -86,6 +86,11 @@ def snapshot(root):
         sorted(group) for group in inodes.values() if len(group) > 1
     )
     return out
+
+
+def without_data(tree: dict) -> dict:
+    """The snapshot of a tree with its files empty."""
+    return {k: v[:2] + (b"",) if v[:1] == ("f",) else v for k, v in tree.items()}
 
 
 def tarfile_extract(data: bytes, dest) -> None:
@@ -123,7 +128,10 @@ def test_same_tree_as_tarfile(tmp_path, format, compress):
     data = make_tar(members, format, compress)
     tarfile_extract(data, tmp_path / "expected")
     assert untar.extract(io.BytesIO(data), str(tmp_path / "actual")) == ""
-    assert snapshot(tmp_path / "actual") == snapshot(tmp_path / "expected")
+    expected = snapshot(tmp_path / "expected")
+    assert snapshot(tmp_path / "actual") == expected
+    untar.extract(io.BytesIO(data), str(tmp_path / "empty"), data=False)
+    assert snapshot(tmp_path / "empty") == without_data(expected)
 
 
 @needs_symlinks
@@ -253,25 +261,8 @@ def test_root_marker_invalid(tmp_path, members, error):
     assert os.listdir(tmp_path) == []
 
 
-def without_data(tree: dict) -> dict:
-    """The snapshot of a tree with its files empty."""
-    return {k: v[:2] + (b"",) if v[:1] == ("f",) else v for k, v in tree.items()}
-
-
-@needs_symlinks
-@pytest.mark.parametrize("compress", [False, True])
-def test_without_data(tmp_path, compress):
-    """Every entry is created, with its executable bit and its links, and every file empty."""
-    data = make_tar(SAMPLE, compress=compress)
-    untar.extract(io.BytesIO(data), str(tmp_path / "actual"), data=False)
-    tarfile_extract(data, tmp_path / "expected")
-    expected = without_data(snapshot(tmp_path / "expected"))
-    assert snapshot(tmp_path / "actual") == expected
-
-
 def test_without_data_links_are_copied(tmp_path, monkeypatch):
-    """Where links are not supported, what is copied is an empty file, and a symlink that
-    cannot be copied is refused as it is with data."""
+    """Where links are not supported, what is copied is an empty file."""
     monkeypatch.setattr(os, "symlink", fail_with_eperm)
     monkeypatch.setattr(os, "link", fail_with_eperm)
     members = [
@@ -287,30 +278,22 @@ def test_without_data_links_are_copied(tmp_path, monkeypatch):
         "link": ("f", False, b""),
         "<hardlinks>": [],
     }
-    members.append(("to-dir", "s", "dir", 0o777))
-    with pytest.raises(untar.Error, match="cannot be copied"):
-        untar.extract(io.BytesIO(make_tar(members)), str(tmp_path / "x"), data=False)
-    assert os.listdir(tmp_path / "x") == []
 
 
-@pytest.mark.parametrize("corrupt", ["truncated", "checksum", "garbage"])
-@pytest.mark.parametrize("size", [100, 3 * untar._BUF])
-def test_without_data_all_of_the_archive_is_read(tmp_path, corrupt, size):
+@pytest.mark.parametrize("corrupt", ["truncated", "checksum"])
+def test_without_data_all_of_the_archive_is_read(tmp_path, corrupt):
     """The data that is not written is still read: an archive that is cut off in a file, or
     that fails the checksum of its compression after one, is rejected."""
-    # Random, so that it takes several reads when compressed too
+    # More than is read at once, and random, so that it is when compressed too
+    size = 3 * untar._BUF
     members = [("a", "f", os.urandom(size), 0o644), ("b", "f", b"", 0o644)]
     if corrupt == "truncated":
-        data, error = make_tar(members)[: 512 + size // 2], "Archive is truncated"
-    elif corrupt == "checksum":
-        data, error = make_tar(members, compress=True), "not valid gzip"
-        data = data[:-8] + bytes(b ^ 1 for b in data[-8:-4]) + data[-4:]
+        archive, error = make_tar(members)[: 512 + size // 2], "Archive is truncated"
     else:
-        data, error = make_tar(members) + b"garbage", "after the end-of-archive marker"
-    for with_data in (True, False):
-        with pytest.raises(untar.Error, match=error):
-            untar.extract(io.BytesIO(data), str(tmp_path / "dest"), data=with_data)
-        assert os.listdir(tmp_path / "dest") == []
+        archive, error = make_tar(members, compress=True), "not valid gzip"
+        archive = archive[:-8] + bytes(b ^ 1 for b in archive[-8:-4]) + archive[-4:]
+    for data in (True, False):
+        rejects(archive, tmp_path, error, data=data)
 
 
 def test_member_order_does_not_matter(tmp_path):

@@ -1091,10 +1091,9 @@ class _Extractor:
         path, dir_fd = _at(parent, name)
         fd = _create(path, dir_fd, mode)
         try:
-            # Without data, the file stays empty: the reader skips what is not read from it,
-            # and that is the only difference, so that the same entries are created or refused.
-            for data in chunks if self.data else ():
-                view = memoryview(data)
+            # Without data, the file stays empty: the reader skips what is not read from it
+            for chunk in chunks if self.data else ():
+                view = memoryview(chunk)
                 while view:
                     view = view[os.write(fd, view) :]
             self._attrs(fd, mode, self.chmod_files)

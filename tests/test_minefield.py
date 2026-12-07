@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 import pytest
-from test_untar import can_symlink, fail_with_eperm
+from test_untar import can_symlink, fail_with_eperm, snapshot, without_data
 
 import untar
 
@@ -147,15 +147,6 @@ def test_case(tmp_path, monkeypatch, case, links):
     assert tree(dest) == expected
 
 
-def emptied(entries: dict) -> dict:
-    """The tree with its files empty."""
-    empty = {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()}
-    return {
-        path: dict(e, **empty) if e["kind"] == "file" else e
-        for path, e in entries.items()
-    }
-
-
 @pytest.mark.parametrize("links", ["supported", "unsupported"])
 @pytest.mark.parametrize("case", CASES)
 def test_case_without_data(tmp_path, monkeypatch, case, links):
@@ -164,21 +155,20 @@ def test_case_without_data(tmp_path, monkeypatch, case, links):
     if links == "unsupported":
         monkeypatch.setattr(os, "symlink", fail_with_eperm)
         monkeypatch.setattr(os, "link", fail_with_eperm)
-    outcomes = []
-    for data in (True, False):
+
+    def outcome(data: bool):
         dest = tmp_path / str(data)
         try:
             untar.extract(str(SUITE / f"{case}.tar"), str(dest), data=data)
         except untar.Error as e:
-            outcomes.append((untar.Error, str(e)))
+            return untar.Error, str(e)
         except OSError as e:
             # Its message has the name of the temporary directory where entries are created
             # by path
-            outcomes.append((type(e), e.errno))
-        else:
-            entries = tree(dest)
-            outcomes.append(emptied(entries) if data else entries)
-    assert outcomes[0] == outcomes[1]
+            return type(e), e.errno
+        return without_data(snapshot(dest)) if data else snapshot(dest)
+
+    assert outcome(True) == outcome(False)
 
 
 def test_exceptions_are_cases():
