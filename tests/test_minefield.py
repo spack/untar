@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 import pytest
-from test_untar import can_symlink, fail_with_eperm
+from test_untar import can_symlink, fail_with_eperm, snapshot, without_data
 
 import untar
 
@@ -145,6 +145,30 @@ def test_case(tmp_path, monkeypatch, case, links):
             return
         raise error
     assert tree(dest) == expected
+
+
+@pytest.mark.parametrize("links", ["supported", "unsupported"])
+@pytest.mark.parametrize("case", CASES)
+def test_case_without_data(tmp_path, monkeypatch, case, links):
+    """Without data, a case is rejected for the same reason as with data, or extracted to the
+    same tree with every file empty: links that are copied included."""
+    if links == "unsupported":
+        monkeypatch.setattr(os, "symlink", fail_with_eperm)
+        monkeypatch.setattr(os, "link", fail_with_eperm)
+
+    def outcome(data: bool):
+        dest = tmp_path / str(data)
+        try:
+            untar.extract(str(SUITE / f"{case}.tar"), str(dest), data=data)
+        except untar.Error as e:
+            return untar.Error, str(e)
+        except OSError as e:
+            # Its message has the name of the temporary directory where entries are created
+            # by path
+            return type(e), e.errno
+        return without_data(snapshot(dest)) if data else snapshot(dest)
+
+    assert outcome(True) == outcome(False)
 
 
 def test_exceptions_are_cases():
