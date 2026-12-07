@@ -920,11 +920,13 @@ class _Extractor:
         dir_mode: int,
         gid: Optional[int],
         mtime: Optional[float],
+        no_data: bool,
     ) -> None:
         self.file_mode = file_mode
         self.dir_mode = dir_mode
         self.gid = gid
         self.mtime = mtime
+        self.no_data = no_data
         self.root: List[str] = []
         self.descending = True
         self.marker_name = root_marker
@@ -1089,7 +1091,9 @@ class _Extractor:
         path, dir_fd = _at(parent, name)
         fd = _create(path, dir_fd, mode)
         try:
-            for data in chunks:
+            # Without data, the file stays empty: the reader skips what is not read from it,
+            # and that is the only difference, so that the same entries are created or refused.
+            for data in () if self.no_data else chunks:
                 view = memoryview(data)
                 while view:
                     view = view[os.write(fd, view) :]
@@ -1353,6 +1357,7 @@ def extract(
     dir_mode: int = 0o755,
     gid: Optional[int] = None,
     mtime: Optional[float] = None,
+    no_data: bool = False,
 ) -> str:
     """Extract a tar archive ``src`` (a file path or readable binary stream) into ``dest`` (a
     directory path or open directory file descriptor).
@@ -1373,6 +1378,10 @@ def extract(
     Where links cannot be created, the file that a link points to is copied instead. A symlink
     that cannot be copied (one to a directory, or to a target outside the archive) is an error.
 
+    With ``no_data``, every entry is created, but regular files are left empty. The archive is
+    still read and verified to its end, and it is accepted or rejected as it would be with data:
+    that tells whether it can be extracted to this filesystem, without writing its contents.
+
     Raises ``untar.Error`` for an archive that is invalid or unsafe, its subclass
     ``untar.UnsupportedCompression`` for one that this Python cannot decompress, and ``OSError`` for
     an operation that the operating system refuses: notably ``FileExistsError`` for a name that
@@ -1385,7 +1394,7 @@ def extract(
         raise ValueError("gid is not supported on Windows")
     if dir_mode & 0o700 != 0o700:
         raise ValueError(f"dir_mode {oct(dir_mode)} must give the owner rwx (0o700)")
-    extractor = _Extractor(dest, root_marker, file_mode, dir_mode, gid, mtime)
+    extractor = _Extractor(dest, root_marker, file_mode, dir_mode, gid, mtime, no_data)
     try:
         with _open_archive(src) as stream:
             reader = TarReader(stream)
@@ -1397,7 +1406,7 @@ def extract(
 
 
 def _main(argv: Optional[List[str]] = None) -> int:
-    """CLI entry point: ``python -m untar <archive> <dest>``."""
+    """CLI entry point: ``python -m untar [--no-data] <archive> <dest>``."""
     import argparse
 
     parser = argparse.ArgumentParser(
@@ -1408,10 +1417,16 @@ def _main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "dest", help="the directory to extract into, created if it does not exist"
     )
+    parser.add_argument(
+        "--no-data",
+        action="store_true",
+        help="create every entry, but leave files empty: a test of whether the archive can "
+        "be extracted here",
+    )
     args = parser.parse_args(argv)
     src = sys.stdin.buffer if args.archive == "-" else args.archive
     try:
-        extract(src, args.dest)
+        extract(src, args.dest, no_data=args.no_data)
     except (Error, OSError) as e:
         print(f"untar: {e}", file=sys.stderr)
         return 2

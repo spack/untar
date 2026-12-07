@@ -5,7 +5,13 @@ import os
 import tarfile
 
 import pytest
-from test_untar import make_tar, needs_symlinks, snapshot, tarfile_extract
+from test_untar import (
+    make_tar,
+    needs_symlinks,
+    snapshot,
+    tarfile_extract,
+    without_data,
+)
 
 import untar
 
@@ -76,4 +82,7 @@ def test_property_same_tree_as_tarfile(tmp_path_factory, archive):
     data = make_tar(members, format)
     tarfile_extract(data, tmp / "expected")
     untar.extract(io.BytesIO(data), str(tmp / "actual"))
-    assert snapshot(tmp / "actual") == snapshot(tmp / "expected")
+    expected = snapshot(tmp / "expected")
+    assert snapshot(tmp / "actual") == expected
+    untar.extract(io.BytesIO(data), str(tmp / "empty"), no_data=True)
+    assert snapshot(tmp / "empty") == without_data(expected)

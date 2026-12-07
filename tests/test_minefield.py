@@ -147,6 +147,40 @@ def test_case(tmp_path, monkeypatch, case, links):
     assert tree(dest) == expected
 
 
+def emptied(entries: dict) -> dict:
+    """The tree with its files empty."""
+    empty = {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()}
+    return {
+        path: dict(e, **empty) if e["kind"] == "file" else e
+        for path, e in entries.items()
+    }
+
+
+@pytest.mark.parametrize("links", ["supported", "unsupported"])
+@pytest.mark.parametrize("case", CASES)
+def test_case_without_data(tmp_path, monkeypatch, case, links):
+    """Without data, a case is rejected for the same reason as with data, or extracted to the
+    same tree with every file empty: links that are copied included."""
+    if links == "unsupported":
+        monkeypatch.setattr(os, "symlink", fail_with_eperm)
+        monkeypatch.setattr(os, "link", fail_with_eperm)
+    outcomes = []
+    for no_data in (False, True):
+        dest = tmp_path / str(no_data)
+        try:
+            untar.extract(str(SUITE / f"{case}.tar"), str(dest), no_data=no_data)
+        except untar.Error as e:
+            outcomes.append((untar.Error, str(e)))
+        except OSError as e:
+            # Its message has the name of the temporary directory where entries are created
+            # by path
+            outcomes.append((type(e), e.errno))
+        else:
+            entries = tree(dest)
+            outcomes.append(entries if no_data else emptied(entries))
+    assert outcomes[0] == outcomes[1]
+
+
 def test_exceptions_are_cases():
     """Every case has a manifest, REJECTED names tolerated cases, and ACCEPTED cases to
     reject."""

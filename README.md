@@ -35,7 +35,7 @@ to handle every rejected archive.
 
 ### Options
 
-`untar.extract(src, dest, *, root_marker=None, file_mode=0o755, dir_mode=0o755, gid=None, mtime=None)`:
+`untar.extract(src, dest, *, root_marker=None, file_mode=0o755, dir_mode=0o755, gid=None, mtime=None, no_data=False)`:
 
 - `src`: a file path or any readable binary stream. Compression with gzip, bzip2, xz or zstd is
   detected from the first bytes; zstd needs Python 3.14 or later.
@@ -49,6 +49,10 @@ to handle every rejected archive.
 - `mtime`: optional modification time (in seconds since the epoch) applied to all extracted files.
   By default, files keep their extraction timestamp; setting a uniform `mtime` avoids timestamp skew
   in build systems such as autotools.
+- `no_data`: create every entry, but leave regular files empty (`--no-data` on the command line).
+  The archive is still read and verified to its end, and it is accepted or rejected as it would be
+  with data. This tells whether an archive can be extracted on a platform and filesystem (which may
+  refuse a name, ignore case, or lack symlinks) without writing its contents.
 
 ## Safety
 
