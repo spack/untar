@@ -84,5 +84,5 @@ def test_property_same_tree_as_tarfile(tmp_path_factory, archive):
     untar.extract(io.BytesIO(data), str(tmp / "actual"))
     expected = snapshot(tmp / "expected")
     assert snapshot(tmp / "actual") == expected
-    untar.extract(io.BytesIO(data), str(tmp / "empty"), no_data=True)
+    untar.extract(io.BytesIO(data), str(tmp / "empty"), data=False)
     assert snapshot(tmp / "empty") == without_data(expected)

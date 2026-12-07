@@ -260,16 +260,16 @@ def without_data(tree: dict) -> dict:
 
 @needs_symlinks
 @pytest.mark.parametrize("compress", [False, True])
-def test_no_data(tmp_path, compress):
+def test_without_data(tmp_path, compress):
     """Every entry is created, with its executable bit and its links, and every file empty."""
     data = make_tar(SAMPLE, compress=compress)
-    untar.extract(io.BytesIO(data), str(tmp_path / "actual"), no_data=True)
+    untar.extract(io.BytesIO(data), str(tmp_path / "actual"), data=False)
     tarfile_extract(data, tmp_path / "expected")
     expected = without_data(snapshot(tmp_path / "expected"))
     assert snapshot(tmp_path / "actual") == expected
 
 
-def test_no_data_copies_links(tmp_path, monkeypatch):
+def test_without_data_links_are_copied(tmp_path, monkeypatch):
     """Where links are not supported, what is copied is an empty file, and a symlink that
     cannot be copied is refused as it is with data."""
     monkeypatch.setattr(os, "symlink", fail_with_eperm)
@@ -279,7 +279,7 @@ def test_no_data_copies_links(tmp_path, monkeypatch):
         ("dir/file", "f", b"data", 0o644),
         ("hard", "h", "dir/file", 0o644),
     ]
-    untar.extract(io.BytesIO(make_tar(members)), str(tmp_path / "dest"), no_data=True)
+    untar.extract(io.BytesIO(make_tar(members)), str(tmp_path / "dest"), data=False)
     assert snapshot(tmp_path / "dest") == {
         "dir": ("d",),
         "dir/file": ("f", False, b""),
@@ -289,13 +289,13 @@ def test_no_data_copies_links(tmp_path, monkeypatch):
     }
     members.append(("to-dir", "s", "dir", 0o777))
     with pytest.raises(untar.Error, match="cannot be copied"):
-        untar.extract(io.BytesIO(make_tar(members)), str(tmp_path / "x"), no_data=True)
+        untar.extract(io.BytesIO(make_tar(members)), str(tmp_path / "x"), data=False)
     assert os.listdir(tmp_path / "x") == []
 
 
 @pytest.mark.parametrize("corrupt", ["truncated", "checksum", "garbage"])
 @pytest.mark.parametrize("size", [100, 3 * untar._BUF])
-def test_no_data_reads_all_of_the_archive(tmp_path, corrupt, size):
+def test_without_data_all_of_the_archive_is_read(tmp_path, corrupt, size):
     """The data that is not written is still read: an archive that is cut off in a file, or
     that fails the checksum of its compression after one, is rejected."""
     # Random, so that it takes several reads when compressed too
@@ -307,9 +307,9 @@ def test_no_data_reads_all_of_the_archive(tmp_path, corrupt, size):
         data = data[:-8] + bytes(b ^ 1 for b in data[-8:-4]) + data[-4:]
     else:
         data, error = make_tar(members) + b"garbage", "after the end-of-archive marker"
-    for no_data in (False, True):
+    for with_data in (True, False):
         with pytest.raises(untar.Error, match=error):
-            untar.extract(io.BytesIO(data), str(tmp_path / "dest"), no_data=no_data)
+            untar.extract(io.BytesIO(data), str(tmp_path / "dest"), data=with_data)
         assert os.listdir(tmp_path / "dest") == []
 
 

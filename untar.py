@@ -920,13 +920,13 @@ class _Extractor:
         dir_mode: int,
         gid: Optional[int],
         mtime: Optional[float],
-        no_data: bool,
+        data: bool,
     ) -> None:
         self.file_mode = file_mode
         self.dir_mode = dir_mode
         self.gid = gid
         self.mtime = mtime
-        self.no_data = no_data
+        self.data = data
         self.root: List[str] = []
         self.descending = True
         self.marker_name = root_marker
@@ -1093,7 +1093,7 @@ class _Extractor:
         try:
             # Without data, the file stays empty: the reader skips what is not read from it,
             # and that is the only difference, so that the same entries are created or refused.
-            for data in () if self.no_data else chunks:
+            for data in chunks if self.data else ():
                 view = memoryview(data)
                 while view:
                     view = view[os.write(fd, view) :]
@@ -1357,7 +1357,7 @@ def extract(
     dir_mode: int = 0o755,
     gid: Optional[int] = None,
     mtime: Optional[float] = None,
-    no_data: bool = False,
+    data: bool = True,
 ) -> str:
     """Extract a tar archive ``src`` (a file path or readable binary stream) into ``dest`` (a
     directory path or open directory file descriptor).
@@ -1378,7 +1378,7 @@ def extract(
     Where links cannot be created, the file that a link points to is copied instead. A symlink
     that cannot be copied (one to a directory, or to a target outside the archive) is an error.
 
-    With ``no_data``, every entry is created, but regular files are left empty. The archive is
+    With ``data=False``, every entry is created, but regular files are left empty. The archive is
     still read and verified to its end, and it is accepted or rejected as it would be with data:
     that tells whether it can be extracted to this filesystem, without writing its contents.
 
@@ -1394,7 +1394,7 @@ def extract(
         raise ValueError("gid is not supported on Windows")
     if dir_mode & 0o700 != 0o700:
         raise ValueError(f"dir_mode {oct(dir_mode)} must give the owner rwx (0o700)")
-    extractor = _Extractor(dest, root_marker, file_mode, dir_mode, gid, mtime, no_data)
+    extractor = _Extractor(dest, root_marker, file_mode, dir_mode, gid, mtime, data)
     try:
         with _open_archive(src) as stream:
             reader = TarReader(stream)

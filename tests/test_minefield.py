@@ -165,10 +165,10 @@ def test_case_without_data(tmp_path, monkeypatch, case, links):
         monkeypatch.setattr(os, "symlink", fail_with_eperm)
         monkeypatch.setattr(os, "link", fail_with_eperm)
     outcomes = []
-    for no_data in (False, True):
-        dest = tmp_path / str(no_data)
+    for data in (True, False):
+        dest = tmp_path / str(data)
         try:
-            untar.extract(str(SUITE / f"{case}.tar"), str(dest), no_data=no_data)
+            untar.extract(str(SUITE / f"{case}.tar"), str(dest), data=data)
         except untar.Error as e:
             outcomes.append((untar.Error, str(e)))
         except OSError as e:
@@ -177,7 +177,7 @@ def test_case_without_data(tmp_path, monkeypatch, case, links):
             outcomes.append((type(e), e.errno))
         else:
             entries = tree(dest)
-            outcomes.append(entries if no_data else emptied(entries))
+            outcomes.append(emptied(entries) if data else entries)
     assert outcomes[0] == outcomes[1]
 
 
